@@ -4,7 +4,13 @@
       "Bash(go version *)",
       "Bash(git init *)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(go mod *)",
+      "Bash(go build *)",
+      "Bash(gofmt -l internal/)",
+      "Bash(go vet *)",
+      "Bash(go test *)",
+      "Bash(gofmt -w internal/storage/storage.go)"
     ]
   },
   "prefersReducedMotion": true
