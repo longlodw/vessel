@@ -112,11 +112,16 @@ configuration:
 # [VESSEL-CRITICAL backend choice / socket path, ILLUSTRATIVE image+resources]
 # Backend: docker-compatible engine, pointed at the Podman socket.
 # ContainerSSH's "docker" backend works against any Docker-API-compatible
-# engine, which Podman provides via its Unix socket (enable with
-# `systemctl enable --now podman.socket` on the host, typically exposing
-# unix:///run/podman/podman.sock for root or
-# unix:///run/user/<uid>/podman/podman.sock for rootless Podman — adjust the
-# host path below to match your Podman install).
+# engine, which Podman provides. Workspace containers are always Linux; the
+# socket path depends on the HOST platform:
+#   Linux            unix:///run/podman/podman.sock        (root; enable with
+#                    `systemctl enable --now podman.socket`)
+#                    unix:///run/user/<uid>/podman/podman.sock  (rootless)
+#   macOS / Windows  Podman runs a Linux VM (`podman machine start`); use the
+#                    socket it reports:
+#                    `podman machine inspect --format \
+#                       '{{.ConnectionInfo.PodmanSocket.Path}}'`
+# Adjust the host path below to match your platform / Podman install.
 #
 # The `container.image` and `host.binds` values below are only defaults /
 # placeholders: Vessel's /config webhook response OVERRIDES both per

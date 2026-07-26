@@ -47,6 +47,8 @@ Vessel provides the configuration required by ContainerSSH to create and start t
 * Persistent workspace storage
 * Containerized development environments
 * Admin onboarding workflow
+* Cross-platform host: the Vessel binary and CLI run on Linux, macOS, and
+  Windows (see [Platform Support](#platform-support))
 * Support standard SSH functionality:
 
   * interactive shells
@@ -65,6 +67,35 @@ The MVP does not include:
 * complex RBAC
 * workspace sharing
 * custom container orchestration
+
+---
+
+# Platform Support
+
+Vessel is split, by responsibility, into a portable control plane and a
+Linux-based runtime:
+
+* **Vessel control plane + CLI** — pure Go, no cgo (`modernc.org/sqlite`). It
+  builds and runs on **Linux, macOS, Windows, and FreeBSD**. It only stores
+  metadata and speaks HTTP to ContainerSSH, so it imposes no OS requirement of
+  its own.
+* **Runtime (ContainerSSH + Podman + workspace containers)** — the workspace
+  containers are always **Linux** containers. On a Linux host Podman runs them
+  natively; on macOS or Windows Podman runs them inside a Linux VM
+  (`podman machine`). The *host* OS is therefore free; the *container* OS is
+  Linux by design.
+
+Consequences for the design:
+
+* No Linux-specific paths are baked into the binary. The data directory default
+  is platform-derived (see [Data Model](#data-model) and
+  [Filesystem Layout](#filesystem-layout)).
+* Process supervision is platform-specific (see
+  [Deployment Model](#deployment-model)): systemd on Linux, launchd on macOS, a
+  service wrapper on Windows.
+* The workspace storage path returned to ContainerSSH is a host path where
+  Podman can bind-mount it. On non-Linux hosts, point `--data-dir` at a location
+  the Podman VM can access.
 
 ---
 
@@ -417,11 +448,24 @@ It is not an authentication identity.
 
 SQLite stores durable metadata.
 
-Database:
+The database lives inside the Vessel data directory, as `<data-dir>/vessel.db`.
+The data directory is resolved (highest precedence first) from:
+
+1. the `--data-dir` flag,
+2. the `VESSEL_DATA_DIR` environment variable,
+3. a platform default derived from the OS user-config directory.
+
+Platform defaults:
 
 ```text
-/var/lib/vessel/vessel.db
+Linux     ~/.config/vessel/vessel.db
+macOS     ~/Library/Application Support/vessel/vessel.db
+Windows   %AppData%\vessel\vessel.db
 ```
+
+A production Linux daemon overrides this with `--data-dir /var/lib/vessel` (see
+[Deployment Model](#deployment-model)). Vessel creates the data directory on
+first use.
 
 ---
 
@@ -522,17 +566,24 @@ vessel/rust:latest
 Each workspace directory is named by its UUID, so it is stable across user and
 workspace renames.
 
-```text
-/var/lib/vessel/
+The layout is relative to the resolved data directory (`<data-dir>`, see
+[Data Model](#data-model)); it is identical on every platform, only the root
+differs:
 
+```text
+<data-dir>/                 # e.g. /var/lib/vessel, ~/.config/vessel,
+│                           #      or %AppData%\vessel
 ├── vessel.db
 │
 └── workspaces/
     │
-    ├── c4e5f6a7-.../   # alice/rust
+    ├── c4e5f6a7-.../       # alice/rust
     │
-    └── d8b9e0c1-.../   # alice/python
+    └── d8b9e0c1-.../       # alice/python
 ```
+
+Paths are constructed with the platform path separator; the storage path is
+derived as `<data-dir>/workspaces/<id>` and is not stored.
 
 The database stores metadata and maps each UUID back to its owner and name
 (`vessel workspace list`).
@@ -595,9 +646,13 @@ vessel/
 │   └── containerssh/
 │
 ├── deploy/
-│   ├── systemd/
+│   ├── systemd/       # Linux service units
 │   │
-│   └── containerssh/
+│   ├── launchd/       # macOS service definitions
+│   │
+│   ├── windows/       # Windows service setup
+│   │
+│   └── containerssh/  # ContainerSSH config (all platforms)
 │
 └── scripts/
 ```
@@ -654,16 +709,18 @@ Responsibilities:
 
 # Deployment Model
 
-Single-host MVP:
+Single-host MVP. All components run on one host, which may be **Linux, macOS, or
+Windows**. On non-Linux hosts, Podman runs the Linux workspace containers inside
+its managed VM (`podman machine`).
 
 ```mermaid
 flowchart TD
-    Host[Single Host]
+    Host[Single Host<br/>Linux / macOS / Windows]
 
     ContainerSSH[ContainerSSH]
     Vessel[Vessel]
     SQLite[(SQLite)]
-    Podman[Podman]
+    Podman[Podman<br/>native on Linux,<br/>podman machine VM on macOS/Windows]
 
     Host --> ContainerSSH
     Host --> Vessel
@@ -671,10 +728,18 @@ flowchart TD
     Host --> Podman
 ```
 
-Systemd manages:
+A platform service manager supervises the two long-running processes
+(`vessel serve` and `containerssh`) — starting them on boot and restarting them
+on failure:
 
-* ContainerSSH service
-* Vessel service
+| Platform | Supervisor | Deploy asset |
+| --- | --- | --- |
+| Linux | systemd | `deploy/systemd/` |
+| macOS | launchd | `deploy/launchd/` |
+| Windows | Windows service (NSSM / `sc.exe`) | `deploy/windows/` |
+
+Vessel does not depend on any particular supervisor; these are provided as
+ready-to-use examples. See `deploy/README.md`.
 
 ---
 

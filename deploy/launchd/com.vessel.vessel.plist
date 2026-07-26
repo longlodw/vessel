@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  com.vessel.vessel — Vessel control plane (macOS launchd daemon).
+
+  Vessel listens only on 127.0.0.1:8080 and exposes the two ContainerSSH
+  webhooks (POST /pubkey, POST /config). See deploy/containerssh/config.yaml.
+
+  Install (system daemon):
+    sudo mkdir -p /usr/local/var/vessel /usr/local/var/log
+    sudo cp deploy/launchd/com.vessel.vessel.plist /Library/LaunchDaemons/
+    sudo launchctl load -w /Library/LaunchDaemons/com.vessel.vessel.plist
+
+  --data-dir is set explicitly here so the daemon uses a fixed system path
+  rather than a per-user default. Vessel creates the directory on first use.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.vessel.vessel</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/vessel</string>
+    <string>serve</string>
+    <string>--addr</string>
+    <string>127.0.0.1:8080</string>
+    <string>--db</string>
+    <string>/usr/local/var/vessel/vessel.db</string>
+    <string>--data-dir</string>
+    <string>/usr/local/var/vessel</string>
+  </array>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/usr/local/var/log/vessel.log</string>
+  <key>StandardErrorPath</key>
+  <string>/usr/local/var/log/vessel.log</string>
+</dict>
+</plist>

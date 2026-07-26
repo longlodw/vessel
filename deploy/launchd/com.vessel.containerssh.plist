@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  com.vessel.containerssh — ContainerSSH SSH front door (macOS launchd daemon).
+
+  Requires the `containerssh` binary on the system (see https://containerssh.io/)
+  and a running Podman machine that exposes a Docker-API socket:
+    podman machine init
+    podman machine start
+    podman machine inspect --format '{{.ConnectionInfo.PodmanSocket.Path}}'
+  Put that socket path into deploy/containerssh/config.yaml (docker backend).
+
+  Install:
+    sudo mkdir -p /usr/local/etc/containerssh/host_keys
+    sudo cp deploy/containerssh/config.yaml /usr/local/etc/containerssh/config.yaml
+    sudo ssh-keygen -t ed25519 \
+      -f /usr/local/etc/containerssh/host_keys/ssh_host_ed25519_key -N ""
+    sudo cp deploy/launchd/com.vessel.containerssh.plist /Library/LaunchDaemons/
+    sudo launchctl load -w /Library/LaunchDaemons/com.vessel.containerssh.plist
+
+  Vessel (com.vessel.vessel) should be loaded first so its webhooks are up.
+-->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.vessel.containerssh</string>
+
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/containerssh</string>
+    <string>--config</string>
+    <string>/usr/local/etc/containerssh/config.yaml</string>
+  </array>
+
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+
+  <key>StandardOutPath</key>
+  <string>/usr/local/var/log/containerssh.log</string>
+  <key>StandardErrorPath</key>
+  <string>/usr/local/var/log/containerssh.log</string>
+</dict>
+</plist>

@@ -21,8 +21,8 @@ var ErrNotFound = storage.ErrNotFound
 
 // Config holds the deployment-level paths used when resolving workspaces.
 type Config struct {
-	// DataDir is the Vessel state root, e.g. /var/lib/vessel. Workspace data
-	// lives in DataDir/workspaces/<id>.
+	// DataDir is the Vessel state root (platform-derived; see cmd/vessel).
+	// Workspace data lives in DataDir/workspaces/<id>.
 	DataDir string
 	// ContainerPath is the mount point inside the container, e.g. /workspace.
 	ContainerPath string
