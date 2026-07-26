@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/google/uuid"
@@ -37,7 +39,14 @@ type DB struct {
 // schema/migrations. It enables foreign_keys. dsn sets
 // _pragma=foreign_keys(1) and busy_timeout.
 func Open(path string) (*DB, error) {
-	dsn := "file:" + path + "?" + url.Values{
+	if dir := filepath.Dir(path); dir != "" {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return nil, fmt.Errorf("storage: create database directory %q: %w", dir, err)
+		}
+	}
+	// SQLite file: URIs use forward slashes on every platform; convert so a
+	// Windows path such as C:\vessel\vessel.db becomes file:C:/vessel/vessel.db.
+	dsn := "file:" + filepath.ToSlash(path) + "?" + url.Values{
 		"_pragma": {"foreign_keys(1)", "busy_timeout(5000)"},
 	}.Encode()
 
