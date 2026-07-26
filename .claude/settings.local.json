@@ -20,7 +20,11 @@
       "Bash(/private/tmp/claude-501/-Users-longlodw-Documents-vessel/5e0807ee-0446-49e7-8336-2c7899aeff46/scratchpad/vessel serve *)",
       "Bash(/private/tmp/claude-501/-Users-longlodw-Documents-vessel/5e0807ee-0446-49e7-8336-2c7899aeff46/scratchpad/vessel user *)",
       "Bash(/private/tmp/claude-501/-Users-longlodw-Documents-vessel/5e0807ee-0446-49e7-8336-2c7899aeff46/scratchpad/vessel workspace *)",
-      "Bash(gofmt -l .)"
+      "Bash(gofmt -l .)",
+      "Bash(sed -n '/func genKey/,/^}/p' internal/server/server_test.go)",
+      "Bash(sed -n '/func genKey/,/^}/p' internal/workspace/workspace_test.go)",
+      "Bash(gofmt -w internal/ cmd/)",
+      "Bash(gofmt -w internal/)"
     ]
   },
   "prefersReducedMotion": true

@@ -3,8 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
-	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 )
@@ -78,34 +76,28 @@ func listWorkspacesForUser(ctx context.Context, flags *rootFlags, username strin
 		return err
 	}
 
-	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "USERNAME\tNAME\tID\tIMAGE\tCREATED_AT")
-	for _, w := range wss {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", username, w.Name, w.ID, w.Image, w.CreatedAt.Format("2006-01-02T15:04:05Z"))
+	rows := make([][]string, len(wss))
+	for i, w := range wss {
+		rows[i] = []string{username, w.Name, w.ID, w.Image, w.CreatedAt.Format(timeLayout)}
 	}
-	return tw.Flush()
+	return printTable([]string{"USERNAME", "NAME", "ID", "IMAGE", "CREATED_AT"}, rows)
 }
 
 func listAllWorkspaces(ctx context.Context, flags *rootFlags) error {
-	db, err := flags.openDB()
+	a, closeDB, err := flags.openAdmin()
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer closeDB()
 
-	wss, err := db.ListAllWorkspaces(ctx)
+	wss, err := a.ListAllWorkspaces(ctx)
 	if err != nil {
 		return err
 	}
 
-	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "USERNAME\tNAME\tID\tIMAGE\tCREATED_AT")
-	for _, w := range wss {
-		username := w.UserID
-		if u, err := db.GetUserByID(ctx, w.UserID); err == nil {
-			username = u.Username
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", username, w.Name, w.ID, w.Image, w.CreatedAt.Format("2006-01-02T15:04:05Z"))
+	rows := make([][]string, len(wss))
+	for i, w := range wss {
+		rows[i] = []string{w.Username, w.Name, w.ID, w.Image, w.CreatedAt.Format(timeLayout)}
 	}
-	return tw.Flush()
+	return printTable([]string{"USERNAME", "NAME", "ID", "IMAGE", "CREATED_AT"}, rows)
 }

@@ -1,11 +1,29 @@
 package main
 
 import (
+	"fmt"
+	"os"
+	"strings"
+	"text/tabwriter"
+
 	"github.com/spf13/cobra"
 
 	"github.com/longlodw/vessel/internal/admin"
 	"github.com/longlodw/vessel/internal/storage"
 )
+
+// timeLayout is the timestamp format used in CLI table output.
+const timeLayout = "2006-01-02T15:04:05Z"
+
+// printTable writes a tab-aligned table of header + rows to stdout.
+func printTable(header []string, rows [][]string) error {
+	tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+	fmt.Fprintln(tw, strings.Join(header, "\t"))
+	for _, r := range rows {
+		fmt.Fprintln(tw, strings.Join(r, "\t"))
+	}
+	return tw.Flush()
+}
 
 // rootFlags holds the persistent flags shared by all subcommands.
 type rootFlags struct {

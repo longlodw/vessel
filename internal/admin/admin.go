@@ -7,9 +7,9 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/longlodw/vessel/internal/keyutil"
+	"github.com/longlodw/vessel/internal/layout"
 	"github.com/longlodw/vessel/internal/storage"
 )
 
@@ -97,7 +97,7 @@ func (a *Admin) CreateWorkspace(ctx context.Context, username, name, image strin
 	if err != nil {
 		return nil, fmt.Errorf("admin: create workspace %q for user %q: %w", name, username, err)
 	}
-	dir := filepath.Join(a.DataDir, "workspaces", ws.ID)
+	dir := layout.WorkspaceDir(a.DataDir, ws.ID)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		if delErr := a.db.DeleteWorkspace(ctx, ws.ID); delErr != nil {
 			return nil, fmt.Errorf("admin: create workspace dir %q: %w (rollback also failed: %v)", dir, err, delErr)
@@ -117,6 +117,16 @@ func (a *Admin) ListWorkspaces(ctx context.Context, username string) ([]storage.
 	wss, err := a.db.ListWorkspaces(ctx, user.ID)
 	if err != nil {
 		return nil, fmt.Errorf("admin: list workspaces for user %q: %w", username, err)
+	}
+	return wss, nil
+}
+
+// ListAllWorkspaces returns every workspace across all users, each joined with
+// its owner's username.
+func (a *Admin) ListAllWorkspaces(ctx context.Context) ([]storage.WorkspaceWithOwner, error) {
+	wss, err := a.db.ListAllWorkspacesWithOwner(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("admin: list all workspaces: %w", err)
 	}
 	return wss, nil
 }

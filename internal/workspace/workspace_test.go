@@ -2,31 +2,13 @@ package workspace
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"golang.org/x/crypto/ssh"
-
+	"github.com/longlodw/vessel/internal/sshtest"
 	"github.com/longlodw/vessel/internal/storage"
 )
-
-// genKey returns a valid ed25519 authorized-key line (no comment, no newline).
-func genKey(t *testing.T) string {
-	t.Helper()
-	pub, _, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatalf("generate ed25519 key: %v", err)
-	}
-	sshPub, err := ssh.NewPublicKey(pub)
-	if err != nil {
-		t.Fatalf("ssh.NewPublicKey: %v", err)
-	}
-	return strings.TrimRight(string(ssh.MarshalAuthorizedKey(sshPub)), "\n")
-}
 
 func newTestService(t *testing.T) (*Service, *storage.DB) {
 	t.Helper()
@@ -52,11 +34,11 @@ func TestAuthenticate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
-	knownKey := genKey(t)
+	knownKey := sshtest.GenKey(t)
 	if _, err := db.AddKey(ctx, user.ID, knownKey); err != nil {
 		t.Fatalf("AddKey: %v", err)
 	}
-	unknownKey := genKey(t)
+	unknownKey := sshtest.GenKey(t)
 
 	tests := []struct {
 		name       string

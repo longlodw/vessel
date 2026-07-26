@@ -114,22 +114,31 @@ func (db *DB) CreateUser(ctx context.Context, username string) (*User, error) {
 	return u, nil
 }
 
-func (db *DB) getUser(ctx context.Context, where string, arg any) (*User, error) {
+// scanUser scans a users row (id, username, created_at) into a User, parsing
+// the timestamp. It mirrors scanWorkspace so all user reads share one shape.
+func scanUser(scan func(dest ...any) error) (*User, error) {
 	var (
 		u         User
 		createdAt string
 	)
-	err := db.db.QueryRowContext(ctx,
-		`SELECT id, username, created_at FROM users WHERE `+where,
-		arg,
-	).Scan(&u.ID, &u.Username, &createdAt)
-	if err != nil {
-		return nil, mapError(err)
+	if err := scan(&u.ID, &u.Username, &createdAt); err != nil {
+		return nil, err
 	}
+	var err error
 	if u.CreatedAt, err = parseTime(createdAt); err != nil {
 		return nil, err
 	}
 	return &u, nil
+}
+
+func (db *DB) getUser(ctx context.Context, where string, arg any) (*User, error) {
+	row := db.db.QueryRowContext(ctx,
+		`SELECT id, username, created_at FROM users WHERE `+where, arg)
+	u, err := scanUser(row.Scan)
+	if err != nil {
+		return nil, mapError(err)
+	}
+	return u, nil
 }
 
 // GetUserByID returns the user with the given id.
@@ -152,24 +161,18 @@ func (db *DB) GetUserByUsername(ctx context.Context, username string) (*User, er
 
 // GetUserByPublicKey returns the user that owns the given normalized public key.
 func (db *DB) GetUserByPublicKey(ctx context.Context, publicKey string) (*User, error) {
-	var (
-		u         User
-		createdAt string
-	)
-	err := db.db.QueryRowContext(ctx,
+	row := db.db.QueryRowContext(ctx,
 		`SELECT u.id, u.username, u.created_at
 		   FROM users u
 		   JOIN ssh_keys k ON k.user_id = u.id
 		  WHERE k.public_key = ?`,
 		publicKey,
-	).Scan(&u.ID, &u.Username, &createdAt)
+	)
+	u, err := scanUser(row.Scan)
 	if err != nil {
 		return nil, fmt.Errorf("storage: get user by public key: %w", mapError(err))
 	}
-	if u.CreatedAt, err = parseTime(createdAt); err != nil {
-		return nil, err
-	}
-	return &u, nil
+	return u, nil
 }
 
 // ListUsers returns all users ordered by created_at then id.
@@ -183,17 +186,11 @@ func (db *DB) ListUsers(ctx context.Context) ([]User, error) {
 
 	var users []User
 	for rows.Next() {
-		var (
-			u         User
-			createdAt string
-		)
-		if err := rows.Scan(&u.ID, &u.Username, &createdAt); err != nil {
-			return nil, fmt.Errorf("storage: list users: scan: %w", err)
+		u, err := scanUser(rows.Scan)
+		if err != nil {
+			return nil, fmt.Errorf("storage: list users: %w", err)
 		}
-		if u.CreatedAt, err = parseTime(createdAt); err != nil {
-			return nil, err
-		}
-		users = append(users, u)
+		users = append(users, *u)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("storage: list users: %w", err)
@@ -201,21 +198,28 @@ func (db *DB) ListUsers(ctx context.Context) ([]User, error) {
 	return users, nil
 }
 
-// DeleteUser deletes the user with the given id. Cascades to keys and
-// workspaces. Returns ErrNotFound if no such user exists.
-func (db *DB) DeleteUser(ctx context.Context, id string) error {
-	res, err := db.db.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id)
+// deleteByID deletes a single row by id from table. op is the error-message
+// prefix (e.g. "delete user"). table and op are caller-supplied constants, not
+// user input. Returns ErrNotFound if no row matched.
+func (db *DB) deleteByID(ctx context.Context, table, op, id string) error {
+	res, err := db.db.ExecContext(ctx, `DELETE FROM `+table+` WHERE id = ?`, id)
 	if err != nil {
-		return fmt.Errorf("storage: delete user: %w", mapError(err))
+		return fmt.Errorf("storage: %s: %w", op, mapError(err))
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return fmt.Errorf("storage: delete user: rows affected: %w", err)
+		return fmt.Errorf("storage: %s: rows affected: %w", op, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("storage: delete user: %w", ErrNotFound)
+		return fmt.Errorf("storage: %s: %w", op, ErrNotFound)
 	}
 	return nil
+}
+
+// DeleteUser deletes the user with the given id. Cascades to keys and
+// workspaces. Returns ErrNotFound if no such user exists.
+func (db *DB) DeleteUser(ctx context.Context, id string) error {
+	return db.deleteByID(ctx, "users", "delete user", id)
 }
 
 // --- keys ---
@@ -272,18 +276,7 @@ func (db *DB) ListKeys(ctx context.Context, userID string) ([]SSHKey, error) {
 
 // DeleteKey deletes the key with the given id. Returns ErrNotFound if absent.
 func (db *DB) DeleteKey(ctx context.Context, id string) error {
-	res, err := db.db.ExecContext(ctx, `DELETE FROM ssh_keys WHERE id = ?`, id)
-	if err != nil {
-		return fmt.Errorf("storage: delete key: %w", mapError(err))
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("storage: delete key: rows affected: %w", err)
-	}
-	if n == 0 {
-		return fmt.Errorf("storage: delete key: %w", ErrNotFound)
-	}
-	return nil
+	return db.deleteByID(ctx, "ssh_keys", "delete key", id)
 }
 
 // --- workspaces ---
@@ -362,6 +355,46 @@ func (db *DB) ListAllWorkspaces(ctx context.Context) ([]Workspace, error) {
 	return collectWorkspaces(rows, "list all workspaces")
 }
 
+// WorkspaceWithOwner is a workspace joined with its owner's username, for
+// listings that display the owner without a per-row lookup.
+type WorkspaceWithOwner struct {
+	Workspace
+	Username string
+}
+
+// ListAllWorkspacesWithOwner returns every workspace across all users, each
+// joined with its owner's username, in a single query (no N+1).
+func (db *DB) ListAllWorkspacesWithOwner(ctx context.Context) ([]WorkspaceWithOwner, error) {
+	rows, err := db.db.QueryContext(ctx,
+		`SELECT w.id, w.user_id, w.name, w.image, w.created_at, u.username
+		   FROM workspaces w
+		   JOIN users u ON u.id = w.user_id
+		  ORDER BY w.created_at, w.id`)
+	if err != nil {
+		return nil, fmt.Errorf("storage: list all workspaces with owner: %w", mapError(err))
+	}
+	defer rows.Close()
+
+	var out []WorkspaceWithOwner
+	for rows.Next() {
+		var (
+			w         WorkspaceWithOwner
+			createdAt string
+		)
+		if err := rows.Scan(&w.ID, &w.UserID, &w.Name, &w.Image, &createdAt, &w.Username); err != nil {
+			return nil, fmt.Errorf("storage: list all workspaces with owner: scan: %w", err)
+		}
+		if w.CreatedAt, err = parseTime(createdAt); err != nil {
+			return nil, err
+		}
+		out = append(out, w)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("storage: list all workspaces with owner: %w", err)
+	}
+	return out, nil
+}
+
 func collectWorkspaces(rows *sql.Rows, op string) ([]Workspace, error) {
 	var wss []Workspace
 	for rows.Next() {
@@ -380,16 +413,5 @@ func collectWorkspaces(rows *sql.Rows, op string) ([]Workspace, error) {
 // DeleteWorkspace deletes the workspace with the given id. Returns ErrNotFound
 // if absent.
 func (db *DB) DeleteWorkspace(ctx context.Context, id string) error {
-	res, err := db.db.ExecContext(ctx, `DELETE FROM workspaces WHERE id = ?`, id)
-	if err != nil {
-		return fmt.Errorf("storage: delete workspace: %w", mapError(err))
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("storage: delete workspace: rows affected: %w", err)
-	}
-	if n == 0 {
-		return fmt.Errorf("storage: delete workspace: %w", ErrNotFound)
-	}
-	return nil
+	return db.deleteByID(ctx, "workspaces", "delete workspace", id)
 }

@@ -3,34 +3,17 @@ package server
 import (
 	"bytes"
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"testing"
 
-	"golang.org/x/crypto/ssh"
-
 	"github.com/longlodw/vessel/internal/containerssh"
+	"github.com/longlodw/vessel/internal/sshtest"
 	"github.com/longlodw/vessel/internal/storage"
 	"github.com/longlodw/vessel/internal/workspace"
 )
-
-func genKey(t *testing.T) string {
-	t.Helper()
-	pub, _, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatalf("generate ed25519 key: %v", err)
-	}
-	sshPub, err := ssh.NewPublicKey(pub)
-	if err != nil {
-		t.Fatalf("ssh.NewPublicKey: %v", err)
-	}
-	return strings.TrimRight(string(ssh.MarshalAuthorizedKey(sshPub)), "\n")
-}
 
 type fixture struct {
 	srv       *httptest.Server
@@ -53,7 +36,7 @@ func newFixture(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
 	}
-	knownKey := genKey(t)
+	knownKey := sshtest.GenKey(t)
 	if _, err := db.AddKey(ctx, user.ID, knownKey); err != nil {
 		t.Fatalf("AddKey: %v", err)
 	}
@@ -120,7 +103,7 @@ func TestPubkeyUnknownKey(t *testing.T) {
 	f := newFixture(t)
 	resp := post(t, f.srv.URL+"/pubkey", containerssh.AuthRequest{
 		Username:  "rust",
-		PublicKey: genKey(t),
+		PublicKey: sshtest.GenKey(t),
 	})
 	defer resp.Body.Close()
 

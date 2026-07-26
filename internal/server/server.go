@@ -8,7 +8,6 @@ import (
 	"net/http"
 
 	"github.com/longlodw/vessel/internal/containerssh"
-	"github.com/longlodw/vessel/internal/storage"
 	"github.com/longlodw/vessel/internal/workspace"
 )
 
@@ -20,8 +19,9 @@ import (
 func New(svc *workspace.Service) http.Handler {
 	h := &handler{svc: svc}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/pubkey", h.pubkey)
-	mux.HandleFunc("/config", h.config)
+	// Method-prefixed patterns: the mux itself returns 405 for other methods.
+	mux.HandleFunc("POST /pubkey", h.pubkey)
+	mux.HandleFunc("POST /config", h.config)
 	return mux
 }
 
@@ -32,11 +32,6 @@ type handler struct {
 // pubkey implements the auth webhook. It always replies HTTP 200 on a
 // well-formed request; the success field carries the authentication result.
 func (h *handler) pubkey(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
 	var req containerssh.AuthRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -62,11 +57,6 @@ func (h *handler) pubkey(w http.ResponseWriter, r *http.Request) {
 // config implements the config webhook. On success it returns HTTP 200 with the
 // partial ContainerSSH config; on denial (not owned / not found) it returns 403.
 func (h *handler) config(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
 	var req containerssh.ConfigRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -75,25 +65,28 @@ func (h *handler) config(w http.ResponseWriter, r *http.Request) {
 
 	userID, err := h.userID(r, req)
 	if err != nil {
-		if errors.Is(err, storage.ErrNotFound) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		respondErr(w, err)
 		return
 	}
 
 	resp, err := h.svc.Resolve(r.Context(), userID, req.Username)
 	if err != nil {
-		if errors.Is(err, storage.ErrNotFound) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		http.Error(w, "internal error", http.StatusInternalServerError)
+		respondErr(w, err)
 		return
 	}
 
 	writeJSON(w, http.StatusOK, resp)
+}
+
+// respondErr maps a workspace error to an HTTP status: a denial (unknown user
+// or workspace not owned / not found) is 403; anything else is 500. The client
+// sees only a generic message.
+func respondErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, workspace.ErrNotFound) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
 // userID resolves the user id for a config request, preferring the metadata

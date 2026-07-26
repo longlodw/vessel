@@ -6,12 +6,18 @@ package workspace
 import (
 	"context"
 	"fmt"
-	"path/filepath"
 
 	"github.com/longlodw/vessel/internal/containerssh"
 	"github.com/longlodw/vessel/internal/keyutil"
+	"github.com/longlodw/vessel/internal/layout"
 	"github.com/longlodw/vessel/internal/storage"
 )
+
+// ErrNotFound is returned by Resolve and UserIDForName when the requested user
+// or workspace does not exist or is not owned by the user. The server matches
+// on this to decide denial, so the HTTP layer depends only on this package. It
+// is the same sentinel storage returns.
+var ErrNotFound = storage.ErrNotFound
 
 // Config holds the deployment-level paths used when resolving workspaces.
 type Config struct {
@@ -92,5 +98,5 @@ func (s *Service) Resolve(ctx context.Context, userID, name string) (containerss
 // StoragePath returns the on-disk path for a workspace's persistent data:
 // DataDir/workspaces/<workspaceID>.
 func (s *Service) StoragePath(workspaceID string) string {
-	return filepath.Join(s.cfg.DataDir, "workspaces", workspaceID)
+	return layout.WorkspaceDir(s.cfg.DataDir, workspaceID)
 }

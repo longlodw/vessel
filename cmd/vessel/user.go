@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"text/tabwriter"
 
 	"github.com/spf13/cobra"
 )
@@ -58,12 +57,11 @@ func newUserListCmd(flags *rootFlags) *cobra.Command {
 				return err
 			}
 
-			tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-			fmt.Fprintln(tw, "USERNAME\tID\tCREATED_AT")
-			for _, u := range users {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", u.Username, u.ID, u.CreatedAt.Format("2006-01-02T15:04:05Z"))
+			rows := make([][]string, len(users))
+			for i, u := range users {
+				rows[i] = []string{u.Username, u.ID, u.CreatedAt.Format(timeLayout)}
 			}
-			return tw.Flush()
+			return printTable([]string{"USERNAME", "ID", "CREATED_AT"}, rows)
 		},
 	}
 }
@@ -126,12 +124,11 @@ func newUserKeyListCmd(flags *rootFlags) *cobra.Command {
 				return err
 			}
 
-			tw := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-			fmt.Fprintln(tw, "ID\tPUBLIC_KEY\tCREATED_AT")
-			for _, k := range keys {
-				fmt.Fprintf(tw, "%s\t%s\t%s\n", k.ID, k.PublicKey, k.CreatedAt.Format("2006-01-02T15:04:05Z"))
+			rows := make([][]string, len(keys))
+			for i, k := range keys {
+				rows[i] = []string{k.ID, k.PublicKey, k.CreatedAt.Format(timeLayout)}
 			}
-			return tw.Flush()
+			return printTable([]string{"ID", "PUBLIC_KEY", "CREATED_AT"}, rows)
 		},
 	}
 }
