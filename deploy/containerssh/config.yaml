@@ -1,0 +1,151 @@
+# ContainerSSH configuration for Vessel.
+#
+# Target: ContainerSSH 0.5.x configuration schema.
+#
+# =============================================================================
+# READ THIS FIRST
+# =============================================================================
+# This file is deliberately over-commented because ContainerSSH's exact YAML
+# key names/nesting have shifted across releases (0.4 -> 0.5 -> unreleased
+# later branches). Treat every section as one of two kinds:
+#
+#   [VESSEL-CRITICAL] — the actual integration points with the Vessel binary.
+#       These values are NOT negotiable and must match internal/server and
+#       internal/containerssh exactly:
+#         - auth webhook URL:   http://127.0.0.1:8080/pubkey   (POST, pubkey only)
+#         - config webhook URL: http://127.0.0.1:8080/config   (POST)
+#         - podman socket:      unix:///run/podman/podman.sock (docker backend)
+#         - password/keyboard-interactive auth: DISABLED (pubkey only)
+#
+#   [ILLUSTRATIVE] — reasonable defaults (listen address, timeouts, log
+#       format, default image) that you should sanity-check against
+#       `containerssh --help` / `containerssh config-dump` for the exact
+#       version you deploy, but which do not affect vessel's contract.
+#
+# Before first run, validate this file with the installed containerssh
+# binary, e.g.:
+#   containerssh --config /etc/containerssh/config.yaml --dump-config
+# and adjust key names if your version differs; the *values* below (URLs,
+# socket path, pubkey-only) are what must be preserved.
+# =============================================================================
+
+# -----------------------------------------------------------------------------
+# [ILLUSTRATIVE] SSH listen address.
+# ContainerSSH listens on :2222 here so it can run unprivileged (no
+# CAP_NET_BIND_SERVICE needed for port 22). Put a firewall/NAT rule in front
+# of this host to forward external port 22 -> 2222 if you want users to
+# `ssh workspace@host` without specifying -p 2222.
+# -----------------------------------------------------------------------------
+ssh:
+  listen: "0.0.0.0:2222"
+
+  # [VESSEL-CRITICAL, prerequisite] Host keys must exist before ContainerSSH
+  # starts. Generate them once per host, e.g.:
+  #   sudo mkdir -p /etc/containerssh/host_keys
+  #   sudo ssh-keygen -t ed25519 -f /etc/containerssh/host_keys/ssh_host_ed25519_key -N ""
+  #   sudo ssh-keygen -t rsa -b 4096 -f /etc/containerssh/host_keys/ssh_host_rsa_key -N ""
+  # and reference them here. (Some ContainerSSH versions auto-generate a key
+  # on first start if none is configured; listing them explicitly is safer
+  # for reproducible deploys.)
+  hostKeys:
+    - /etc/containerssh/host_keys/ssh_host_ed25519_key
+    - /etc/containerssh/host_keys/ssh_host_rsa_key
+
+# -----------------------------------------------------------------------------
+# [VESSEL-CRITICAL] Authentication.
+#
+# ContainerSSH calls out to an HTTP(S) webhook server to authenticate each
+# connection. Vessel implements exactly one auth method: public key. It does
+# NOT implement password or keyboard-interactive auth, so both must be
+# disabled here — any client offering a password will be rejected outright
+# rather than forwarded to Vessel (which has no handler for it).
+#
+# Mapping to the Vessel HTTP surface (internal/server, POST /pubkey):
+#   ContainerSSH POSTs an AuthRequest {username, remoteAddress, connectionId,
+#   publicKey} to this URL and expects an AuthResponse
+#   {success, authenticatedUsername, metadata}. See docs/design.md
+#   "ContainerSSH Integration Contract" and internal/containerssh DTOs for
+#   the exact JSON shape.
+# -----------------------------------------------------------------------------
+auth:
+  # Base URL of Vessel's auth webhook server. Some ContainerSSH versions want
+  # just a host/port here and derive the path themselves (historically
+  # POSTing to `<url>/pubkey`, `<url>/password`, etc.); others want the full
+  # path per method. Vessel only ever serves POST /pubkey for auth — if your
+  # ContainerSSH version needs a full URL instead of a base, set:
+  #   url: "http://127.0.0.1:8080/pubkey"
+  # rather than the bare base URL below. Check `--dump-config` output.
+  url: "http://127.0.0.1:8080"
+
+  method:
+    # [VESSEL-CRITICAL] Public key auth only — this is what causes
+    # ContainerSSH to call POST http://127.0.0.1:8080/pubkey.
+    publicKey:
+      enable: true
+    # [VESSEL-CRITICAL] Password auth is NOT implemented by Vessel. Disabled.
+    password:
+      enable: false
+    # [VESSEL-CRITICAL] Keyboard-interactive is NOT implemented by Vessel.
+    # Some versions call this "authz" or omit it entirely if disabled by
+    # default; set explicitly to false where the key exists.
+    keyboardInteractive:
+      enable: false
+
+  # [ILLUSTRATIVE] Timeout for the auth webhook call.
+  timeout: 5s
+
+# -----------------------------------------------------------------------------
+# [VESSEL-CRITICAL] Configuration webhook.
+#
+# After successful pubkey auth, ContainerSSH calls this webhook to obtain the
+# per-connection container configuration (image + bind mount). This maps to
+# Vessel's POST /config (internal/server), which returns a partial
+# ContainerSSH config selecting workspace.Image and a bind mount of
+# /var/lib/vessel/workspaces/<workspace-id> -> /workspace inside the
+# container. A non-2xx response here means "deny" (no workspace / not owned).
+# -----------------------------------------------------------------------------
+configuration:
+  url: "http://127.0.0.1:8080/config"
+  timeout: 5s
+
+# -----------------------------------------------------------------------------
+# [VESSEL-CRITICAL backend choice / socket path, ILLUSTRATIVE image+resources]
+# Backend: docker-compatible engine, pointed at the Podman socket.
+# ContainerSSH's "docker" backend works against any Docker-API-compatible
+# engine, which Podman provides via its Unix socket (enable with
+# `systemctl enable --now podman.socket` on the host, typically exposing
+# unix:///run/podman/podman.sock for root or
+# unix:///run/user/<uid>/podman/podman.sock for rootless Podman — adjust the
+# host path below to match your Podman install).
+#
+# The `container.image` and `host.binds` values below are only defaults /
+# placeholders: Vessel's /config webhook response OVERRIDES both per
+# connection (see internal/containerssh.ContainerConfig / HostConfig), so
+# whatever is configured here is only used as a fallback if the webhook
+# response omits a field, or before Vessel is wired up. Do not rely on the
+# image/binds here for actual workspace routing.
+# -----------------------------------------------------------------------------
+backend: docker
+
+docker:
+  connection:
+    # [VESSEL-CRITICAL] Podman socket, Docker-API-compatible.
+    host: "unix:///run/podman/podman.sock"
+
+  execution:
+    # [ILLUSTRATIVE] Fallback image; Vessel always supplies the real image
+    # per workspace via the /config webhook response.
+    container:
+      image: "vessel/base:latest"
+    # [ILLUSTRATIVE] Fallback host config; Vessel always supplies the real
+    # bind mount (workspaces/<id> -> /workspace) per connection.
+    host:
+      binds: []
+
+# -----------------------------------------------------------------------------
+# [ILLUSTRATIVE] Logging — adjust to taste; does not affect the vessel
+# integration contract.
+# -----------------------------------------------------------------------------
+log:
+  level: info
+  format: text

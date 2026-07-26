@@ -75,7 +75,11 @@ func (h *handler) config(w http.ResponseWriter, r *http.Request) {
 
 	userID, err := h.userID(r, req)
 	if err != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
+		if errors.Is(err, storage.ErrNotFound) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
 

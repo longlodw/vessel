@@ -1,0 +1,66 @@
+# vessel.service — the Vessel control plane (workspace metadata + ContainerSSH webhooks).
+#
+# Vessel listens only on 127.0.0.1:8080 and exposes exactly two HTTP webhooks
+# consumed by ContainerSSH (see deploy/containerssh/config.yaml):
+#   POST /pubkey  — authentication webhook (pubkey-only)
+#   POST /config  — configuration webhook
+#
+# Install:
+#   sudo cp deploy/systemd/vessel.service /etc/systemd/system/
+#   sudo mkdir -p /var/lib/vessel
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now vessel.service
+#
+# This unit uses DynamicUser=yes so no dedicated system user needs to be
+# created by hand; systemd allocates a transient uid/gid for the service and
+# StateDirectory=vessel ensures /var/lib/vessel exists, owned by that uid,
+# before the service starts. If you prefer a static "vessel" user instead,
+# comment out DynamicUser/StateDirectory and set User=vessel/Group=vessel
+# after creating the account and directory yourself.
+
+[Unit]
+Description=Vessel workspace control plane
+Documentation=https://github.com/longlodw/vessel
+After=network.target
+# Vessel should be up before ContainerSSH starts calling its webhooks.
+Before=containerssh.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/vessel serve --addr 127.0.0.1:8080 --db /var/lib/vessel/vessel.db --data-dir /var/lib/vessel
+Restart=on-failure
+RestartSec=2s
+
+# --- Identity / filesystem ---
+# DynamicUser allocates an ephemeral, unprivileged uid/gid for the lifetime
+# of the unit. StateDirectory=vessel creates and owns /var/lib/vessel
+# (mode 0700) under that uid — this is where vessel.db and workspaces/ live.
+DynamicUser=yes
+StateDirectory=vessel
+# Explicit, redundant with StateDirectory but kept for clarity/defense in
+# depth: the only path this service may write to.
+ReadWritePaths=/var/lib/vessel
+
+# --- Hardening ---
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0077
+
+# Vessel only needs to bind to a loopback TCP port; no raw sockets etc.
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

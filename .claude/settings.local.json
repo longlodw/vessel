@@ -10,7 +10,17 @@
       "Bash(gofmt -l internal/)",
       "Bash(go vet *)",
       "Bash(go test *)",
-      "Bash(gofmt -w internal/storage/storage.go)"
+      "Bash(gofmt -w internal/storage/storage.go)",
+      "Bash(gofmt -w internal/workspace/workspace.go internal/workspace/workspace_test.go internal/server/server.go internal/server/server_test.go)",
+      "Bash(gofmt -w internal/admin/admin.go internal/admin/admin_test.go)",
+      "Bash(chmod 755 /Users/longlodw/Documents/vessel/scripts/build.sh)",
+      "Bash(gofmt -l cmd/vessel)",
+      "Bash(gofmt -w cmd/vessel)",
+      "Bash(/private/tmp/claude-501/-Users-longlodw-Documents-vessel/5e0807ee-0446-49e7-8336-2c7899aeff46/scratchpad/vessel --help)",
+      "Bash(/private/tmp/claude-501/-Users-longlodw-Documents-vessel/5e0807ee-0446-49e7-8336-2c7899aeff46/scratchpad/vessel serve *)",
+      "Bash(/private/tmp/claude-501/-Users-longlodw-Documents-vessel/5e0807ee-0446-49e7-8336-2c7899aeff46/scratchpad/vessel user *)",
+      "Bash(/private/tmp/claude-501/-Users-longlodw-Documents-vessel/5e0807ee-0446-49e7-8336-2c7899aeff46/scratchpad/vessel workspace *)",
+      "Bash(gofmt -l .)"
     ]
   },
   "prefersReducedMotion": true

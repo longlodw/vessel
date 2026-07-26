@@ -1,0 +1,61 @@
+# containerssh.service — the SSH front door for Vessel workspaces.
+#
+# ContainerSSH terminates SSH connections, calls back into Vessel's two
+# webhooks (http://127.0.0.1:8080/pubkey and http://127.0.0.1:8080/config,
+# see deploy/containerssh/config.yaml) to authenticate and configure each
+# session, and then talks to Podman over its Unix socket
+# (unix:///run/podman/podman.sock) to create/start/attach the workspace
+# container. ContainerSSH therefore needs:
+#   1. network access to reach Vessel on loopback,
+#   2. read/write access to the Podman socket,
+#   3. read access to its own config file and the SSH host keys it references.
+#
+# This unit assumes a `containerssh` binary is installed on PATH (e.g.
+# /usr/local/bin/containerssh) — see the upstream ContainerSSH release for
+# your platform. Adjust ExecStart if you install it elsewhere.
+#
+# Install:
+#   sudo cp deploy/systemd/containerssh.service /etc/systemd/system/
+#   sudo mkdir -p /etc/containerssh
+#   sudo cp deploy/containerssh/config.yaml /etc/containerssh/config.yaml
+#   # generate host keys referenced by config.yaml, see deploy/README.md
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now containerssh.service
+
+[Unit]
+Description=ContainerSSH SSH server (Vessel workspace access)
+Documentation=https://containerssh.io/
+After=network.target vessel.service podman.socket
+Wants=vessel.service
+# ContainerSSH's webhook calls to Vessel will fail fast and it will retry,
+# but starting after Vessel avoids a burst of failed auth attempts on boot.
+Requires=vessel.service
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/containerssh --config /etc/containerssh/config.yaml
+Restart=on-failure
+RestartSec=2s
+
+# ContainerSSH needs to bind to a privileged-ish SSH port (2222 by default in
+# our config, so no CAP_NET_BIND_SERVICE is required) and needs read/write
+# access to the Podman socket, which is typically owned by root or a
+# "podman" group. Adjust User/Group/SupplementaryGroups to match how your
+# Podman socket is exposed (root-owned system service vs. rootless).
+User=root
+# If running Podman rootless under a dedicated user, prefer setting
+# User=<that user> here instead of root, and drop the capabilities below.
+
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+
+# Needs to read its config + host keys and reach the Podman socket.
+ReadOnlyPaths=/etc/containerssh
+ReadWritePaths=/run/podman
+
+[Install]
+WantedBy=multi-user.target
