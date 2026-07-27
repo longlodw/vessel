@@ -27,7 +27,10 @@
       "Bash(gofmt -w internal/)",
       "Bash(command -v gh)",
       "Bash(gh --version)",
-      "Bash(gh auth *)"
+      "Bash(gh auth *)",
+      "Bash(git tag *)",
+      "Bash(git push *)",
+      "Bash(gh run *)"
     ]
   },
   "prefersReducedMotion": true

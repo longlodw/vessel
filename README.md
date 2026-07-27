@@ -57,3 +57,7 @@ By default state lives in a platform-specific data directory
 
 For a full single-host deployment (ContainerSSH + Podman + service supervision
 on Linux/macOS/Windows), see [`deploy/README.md`](deploy/README.md).
+
+## License
+
+[MIT](LICENSE) © longlodw
