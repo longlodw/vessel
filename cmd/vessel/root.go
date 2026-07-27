@@ -53,6 +53,7 @@ func newRootCmd() *cobra.Command {
 	root := &cobra.Command{
 		Use:           "vessel",
 		Short:         "Vessel workspace control plane",
+		Version:       version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}

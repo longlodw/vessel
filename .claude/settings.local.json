@@ -24,7 +24,10 @@
       "Bash(sed -n '/func genKey/,/^}/p' internal/server/server_test.go)",
       "Bash(sed -n '/func genKey/,/^}/p' internal/workspace/workspace_test.go)",
       "Bash(gofmt -w internal/ cmd/)",
-      "Bash(gofmt -w internal/)"
+      "Bash(gofmt -w internal/)",
+      "Bash(command -v gh)",
+      "Bash(gh --version)",
+      "Bash(gh auth *)"
     ]
   },
   "prefersReducedMotion": true
